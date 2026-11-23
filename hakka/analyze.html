@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>錄音分析</title>
+<meta name="description" content="上傳〈得人惱个木棉樹〉的朗讀錄音，自動對齊範本，逐句對照聽、比較聲調、語速與停頓。">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=0.9.0">
+<style>
+  body { padding-bottom: 40px; }
+  .box { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+  .box h2 { margin: 0 0 8px; font-size: 17px; color: var(--indigo); display: flex; align-items: center; gap: 8px; }
+  .box h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--indigo); color: #fff; display: grid; place-items: center; font-size: 13px; }
+  .box p { margin: 4px 0; color: var(--ink-2); font-size: 14px; }
+  .muted { color: var(--ink-3) !important; font-size: 12.5px !important; }
+  select.scope { width: 100%; font: inherit; font-size: 16px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); }
+  .scope-info { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
+  .pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .pick label.file { display: inline-flex; align-items: center; gap: 6px; border: 2px dashed var(--indigo); color: var(--indigo); border-radius: 12px; padding: 10px 16px; font-weight: 700; cursor: pointer; }
+  .pick label.file input { display: none; }
+  .mine { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .mine button { border: 1px solid var(--line); background: var(--paper); border-radius: 999px; padding: 6px 12px; font-size: 13.5px; color: var(--ink); }
+  .mine button.on { border-color: var(--good); background: var(--good-soft); }
+  .chosen { margin-top: 10px; font-size: 14px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .chosen b { color: var(--indigo); word-break: break-all; }
+  .go { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .go .big { border: 0; background: var(--indigo); color: #fff; border-radius: 999px; padding: 11px 22px; font-size: 16px; font-weight: 700; }
+  .go .big:disabled { opacity: .45; }
+  .prog { flex: 1; min-width: 160px; font-size: 13.5px; color: var(--ink-2); }
+  .prog .barline { height: 6px; background: var(--line-2); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .prog .barline i { display: block; height: 100%; background: var(--indigo); width: 0; transition: width .2s; }
+  .warnbox { background: var(--mid-soft); color: var(--ink); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 10px 0; }
+  .pill.bad { background: #fde3e1; color: #c0392b; }
+  .pill.na { background: var(--line-2); color: var(--ink-3); }
+  .per-sent tr.sel td { background: var(--sel); }
+  .per-sent tr { cursor: pointer; }
+  .per-sent .ear { white-space: nowrap; }
+  .per-sent .ear button { border: 1px solid var(--indigo); color: var(--indigo); background: var(--paper); border-radius: 999px; padding: 3px 9px; font-size: 12.5px; font-weight: 700; margin: 1px; }
+  .per-sent .ear button.on { background: var(--indigo); color: #fff; }
+  .detail { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 12px; }
+  .detail h3 { margin: 0 0 6px; font-size: 16px; color: var(--indigo); }
+  .detail .dtext { font: 400 18px/1.6 var(--han); margin-bottom: 8px; }
+  .syls { display: flex; width: 100%; margin-top: 2px; }
+  .syls span { flex: 1 1 0; min-width: 0; text-align: center; font: 400 15px/1.3 var(--han); color: var(--ink-2); border-left: 1px solid var(--line-2); overflow: hidden; }
+  .syls span.bad { color: #c0392b; font-weight: 700; background: #fde3e1; border-radius: 4px; }
+  .pitch .usr { stroke-dasharray: none; opacity: .9; }
+  .pitch .sylline { stroke: var(--line); stroke-width: 1; }
+  .pitch .badsyl { fill: #e74c3c; opacity: .10; }
+  .legend2 { display: flex; gap: 12px; font-size: 12.5px; color: var(--ink-3); margin: 4px 0; flex-wrap: wrap; }
+  .legend2 i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  @media (max-width: 640px) {
+    .per-sent td:nth-child(2) { max-width: 90px; }
+    .per-sent .ear button { padding: 3px 7px; }
+  }
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="appbar-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">客</span>
+      <div><div class="brand-title">錄音分析</div><div class="brand-sub">上傳朗讀錄音，和範本逐句比較</div></div>
+    </div>
+    <div class="appbar-actions"><a class="chip-btn" href="2026hakka.html" style="text-decoration:none">回練習頁</a></div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="box">
+    <h2><span class="n">1</span>錄音念的是哪一段？</h2>
+    <select class="scope" id="scope" aria-label="選擇範圍"></select>
+    <div class="scope-info" id="scopeInfo"></div>
+  </section>
+
+  <section class="box">
+    <h2><span class="n">2</span>選擇錄音</h2>
+    <p>可以上傳手機錄音 App、LINE 語音或電腦錄好的檔案（m4a、mp3、wav、aac、webm 等），也可以直接用這台裝置在練習頁錄的最近一次錄音。</p>
+    <div class="pick">
+      <label class="file">📁 選擇錄音檔<input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.webm,.ogg,.amr"></label>
+    </div>
+    <div class="mine" id="mine"></div>
+    <div class="chosen" id="chosen" hidden><span>已選：</span><b id="chosenName"></b><button class="ghost" id="btnPreview">▶ 試聽</button></div>
+  </section>
+
+  <section class="box">
+    <h2><span class="n">3</span>分析</h2>
+    <p class="muted">錄音只在這台裝置上分析，不會上傳到任何伺服器。目前沒有可用的客語語音辨識，所以<b>不會判斷念錯字</b>，只比較聲音和範本像不像、聲調高低起伏、語速和停頓；分數僅供參考。</p>
+    <div class="go">
+      <button class="big" id="btnGo" disabled>開始分析</button>
+      <div class="prog" id="prog" hidden><span id="progTxt"></span><div class="barline"><i id="progBar"></i></div></div>
+    </div>
+  </section>
+
+  <section class="box analysis" id="result" hidden>
+    <h2>分析結果<span class="tag2" style="font-size:12px;font-weight:500;color:var(--ink-3)">參考用</span></h2>
+    <div class="ana-scope" id="resScope"></div>
+    <div id="resWarn"></div>
+    <div class="scores" id="scores"></div>
+    <ul class="tips" id="tips"></ul>
+    <table class="per-sent">
+      <thead><tr><th>句</th><th>內容</th><th>分數</th><th>聽</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="detail" id="detail" hidden></div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="data/03.js?v=0.9.0"></script>
+<script src="js/timing.js?v=0.9.0"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let tt;
+  const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2200); };
+  const art = window.HAKKA_ARTICLES[0], T = window.HakkaTiming;
+  const HOP = 0.02, SR = 16000, GAP = 0.4;
+
+  // ---------- 單位：0 標題、1 作者、n+2 第 n+1 句 ----------
+  const sents = art.paragraphs.flat();
+  const U = [{ label: '標題', short: '題', toks: art.titleTokens }, { label: '作者', short: '作', toks: art.authorTokens },
+    ...sents.map((s, i) => ({ label: `第 ${i + 1} 句`, short: String(i + 1), toks: s.t }))];
+  U.forEach(u => { u.text = u.toks.map(t => t.c).join(''); u.chars = u.toks.filter(t => t.z).map(t => t.c); });
+  const rangeOf = u => { const t = T.get(); return u === 0 ? t.title : u === 1 ? t.author : t.sentences[u - 2]; };
+  const sylOf = u => { const S = T.get().syl || {}; return (u === 0 ? S.title : u === 1 ? S.author : (S.sentences || [])[u - 2]) || null; };
+  const NUM = ['一', '二', '三', '四', '五', '六', '七', '八'];
+  let k0 = 2;
+  const PARAS = art.paragraphs.map(p => { const a = k0; k0 += p.length; return Array.from({ length: p.length }, (_, i) => a + i); });
+  const ALL = U.map((_, i) => i);
+
+  // ---------- 範圍 ----------
+  const scopes = [{ v: 'all', name: '全文（含標題、作者）', units: ALL }];
+  PARAS.forEach((p, i) => scopes.push({ v: 'p' + i, name: `第${NUM[i] || i + 1}段（第 ${p[0] - 1}～${p[p.length - 1] - 1} 句）`, units: p }));
+  U.forEach((u, i) => scopes.push({ v: 'u' + i, name: `${u.label}　${u.text.length > 14 ? u.text.slice(0, 14) + '…' : u.text}`, units: [i] }));
+  const q = new URLSearchParams(location.search).get('u');
+  if (q) {
+    const list = q.split(',').map(Number).filter(n => n >= 0 && n < U.length);
+    if (list.length > 1 && !scopes.some(s => s.units.join() === list.join())) scopes.unshift({ v: 'sel', name: `練習頁勾選的 ${list.length} 句（${list.map(n => U[n].short).join('、')}）`, units: list });
+  }
+  $('#scope').innerHTML = scopes.map(s => `<option value="${s.v}">${esc(s.name)}</option>`).join('');
+  const scopeUnits = () => scopes.find(s => s.v === $('#scope').value).units;
+  function setScopeByUnits(list) {
+    const s = scopes.find(x => x.units.join() === list.join());
+    if (s) $('#scope').value = s.v;
+    else { scopes.unshift({ v: 'sel' + Date.now(), name: `錄音的 ${list.length} 句（${list.map(n => U[n].short).join('、')}）`, units: list }); $('#scope').insertAdjacentHTML('afterbegin', `<option value="${scopes[0].v}">${esc(scopes[0].name)}</option>`); $('#scope').value = scopes[0].v; }
+    scopeInfo();
+  }
+  function scopeInfo() {
+    const us = scopeUnits();
+    const sec = us.reduce((s, u) => { const r = rangeOf(u); return s + r[1] - r[0]; }, 0);
+    $('#scopeInfo').textContent = `共 ${us.length} 個單位，範本約 ${Math.floor(sec / 60)} 分 ${Math.round(sec % 60)} 秒。錄音要從這段的第一句念到最後一句（前後有空白沒關係）。`;
+  }
+  if (q) {
+    const list = q.split(',').map(Number).filter(n => n >= 0 && n < U.length);
+    if (list.length === 1) $('#scope').value = 'u' + list[0];
+    else if (list.length > 1) { const s = scopes.find(x => x.units.join() === list.join()); if (s) $('#scope').value = s.v; }
+  }
+  $('#scope').onchange = () => { scopeInfo(); };
+  scopeInfo();
+
+  // ---------- 錄音來源 ----------
+  let pick = null;   // { blob, name }
+  let usrURL = null;
+  function choose(blob, name) {
+    pick = { blob, name };
+    if (usrURL) URL.revokeObjectURL(usrURL);
+    usrURL = URL.createObjectURL(blob);
+    usrAudio.src = usrURL;
+    $('#chosen').hidden = false; $('#chosenName').textContent = name;
+    $('#btnGo').disabled = false;
+  }
+  $('#file').onchange = e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    document.querySelectorAll('#mine button').forEach(b => b.classList.remove('on'));
+    choose(f, f.name + `（${(f.size / 1048576).toFixed(1)} MB）`);
+  };
+  // 練習頁存在 IndexedDB 的錄音
+  function idbAll() {
+    return new Promise(res => {
+      if (!window.indexedDB) { res([]); return; }
+      let r;
+      try { r = indexedDB.open('hakka-rec', 1); } catch (_) { res([]); return; }
+      r.onupgradeneeded = () => r.result.createObjectStore('takes');
+      r.onerror = () => res([]);
+      r.onsuccess = () => {
+        try {
+          const d = r.result, t = d.transaction('takes', 'readonly'), s = t.objectStore('takes');
+          const keys = s.getAllKeys(), vals = s.getAll();
+          t.oncomplete = () => res(keys.result.map((k, i) => [k, vals.result[i]]));
+          t.onerror = () => res([]);
+        } catch (_) { res([]); }
+      };
+    });
+  }
+  idbAll().then(list => {
+    const recs = list.filter(([, v]) => v && v.blob).map(([k, v]) => ({ k, v, units: k === 'whole' ? (v.units || []) : [v.u] }))
+      .sort((a, b) => (a.k === 'whole' ? -1 : b.k === 'whole' ? 1 : a.units[0] - b.units[0]));
+    if (!recs.length) { $('#mine').innerHTML = '<span class="muted">這台裝置目前沒有練習頁的錄音。</span>'; return; }
+    $('#mine').innerHTML = '<span class="muted" style="width:100%">這台裝置最近的錄音：</span>' + recs.map((r, i) =>
+      `<button data-rec="${i}">🎙 ${r.k === 'whole' ? `連續朗讀（${r.units.length} 句）` : U[r.units[0]].label}　${Math.round(r.v.dur || 0)} 秒</button>`).join('');
+    $('#mine').onclick = e => {
+      const b = e.target.closest('[data-rec]'); if (!b) return;
+      const r = recs[+b.dataset.rec];
+      document.querySelectorAll('#mine button').forEach(x => x.classList.toggle('on', x === b));
+      $('#file').value = '';
+      setScopeByUnits(r.units.slice().sort((a, c) => a - c));
+      choose(r.v.blob, b.textContent.replace('🎙 ', '') + '（練習頁錄音）');
+    };
+  });
+
+  // ---------- 播放 ----------
+  const refAudio = window.HakkaPrepAudio(new Audio()); refAudio.preload = 'auto'; refAudio.src = art.audio;
+  const usrAudio = window.HakkaPrepAudio(new Audio()); usrAudio.preload = 'auto';
+  let tok = 0, raf = 0, curBtn = null;
+  function stop() { tok++; cancelAnimationFrame(raf); [refAudio, usrAudio].forEach(a => { if (!a.paused) a.pause(); }); if (curBtn) curBtn.classList.remove('on'); curBtn = null; }
+  function playSeq(seq, btn) {
+    if (curBtn === btn) { stop(); return; }
+    stop();
+    const my = tok; curBtn = btn; btn.classList.add('on');
+    const next = k => {
+      if (my !== tok) return;
+      if (k >= seq.length) { stop(); return; }
+      const [au, a, b] = seq[k];
+      au.playbackRate = 1;
+      window.HakkaStartAt(au, Math.max(0, a)).then(() => {
+        const w = () => { if (my !== tok) return; if (au.currentTime >= b || au.ended) { au.pause(); setTimeout(() => next(k + 1), 250); return; } raf = requestAnimationFrame(w); };
+        w();
+      }).catch(() => { stop(); toast('無法播放'); });
+    };
+    next(0);
+  }
+  $('#btnPreview').onclick = e => playSeq([[usrAudio, 0, 1e9]], e.currentTarget);
+
+  // ---------- 解碼成 16kHz 單聲道 ----------
+  function toMono16k(buf) {
+    const n = buf.length, ch = buf.numberOfChannels;
+    let x = new Float32Array(n);
+    for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) x[i] += d[i] / ch; }
+    const sr = buf.sampleRate;
+    if (sr === SR) return x;
+    const r = sr / SR, m = Math.floor(n / r), y = new Float32Array(m), w = Math.max(1, Math.round(r));
+    for (let i = 0; i < m; i++) {           // 盒狀濾波後取樣（簡易抗混疊）
+      const c = Math.floor(i * r); let s = 0, k = 0;
+      for (let j = c; j < c + w && j < n; j++) { s += x[j]; k++; }
+      y[i] = k ? s / k : 0;
+    }
+    return y;
+  }
+  async function decode(ab) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const viaCtx = ctx => new Promise((res, rej) => { const p = ctx.decodeAudioData(ab.slice(0), res, rej); if (p && p.then) p.then(res, rej); });
+    try { if (OAC) return toMono16k(await viaCtx(new OAC(1, SR, SR))); } catch (_) { /* 換一般 AudioContext */ }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    try { return toMono16k(await viaCtx(ctx)); } finally { if (ctx.close) ctx.close(); }
+  }
+  let ref16 = null;
+  async function getRef() {
+    if (ref16) return ref16;
+    const ab = await (await fetch(art.audio)).arrayBuffer();
+    ref16 = await decode(ab);
+    return ref16;
+  }
+
+  // ---------- 分析 ----------
+  const prog = (txt, v) => { $('#prog').hidden = false; $('#progTxt').textContent = txt; $('#progBar').style.width = Math.round(v * 100) + '%'; };
+  let busy = false, R = null;
+  $('#btnGo').onclick = async () => {
+    if (busy || !pick) return;
+    busy = true; $('#btnGo').disabled = true; stop();
+    const units = scopeUnits().slice();
+    try {
+      prog('讀取範本音檔…', 0.02);
+      const ref = await getRef();
+      prog('讀取你的錄音…', 0.08);
+      let usr;
+      try { usr = await decode(await pick.blob.arrayBuffer()); }
+      catch (_) { throw new Error('這個檔案的格式瀏覽器讀不了。請改用 m4a、mp3 或 wav（iPhone「語音備忘錄」的 m4a 可以直接用）。'); }
+      if (usr.length < SR) throw new Error('錄音太短了。');
+      // 範本：把範圍內每句接起來，句間補 0.4 秒空白
+      const segs = [], parts = [];
+      let t = 0;
+      units.forEach(u => {
+        const [a, b] = rangeOf(u);
+        const s = ref.subarray(Math.round(a * SR), Math.round(b * SR));
+        parts.push(s, new Float32Array(Math.round(GAP * SR)));
+        segs.push([t, t + s.length / SR]); t += s.length / SR + GAP;
+      });
+      const cat = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0; parts.forEach(p => { cat.set(p, o); o += p.length; });
+      prog('分析中…（長錄音可能要 10～30 秒）', 0.12);
+      const res = await new Promise((resolve, reject) => {
+        const w = new Worker('js/analyze-worker.js?v=0.9.0');
+        w.onmessage = e => {
+          if (e.data.progress) prog(e.data.progress + '…', 0.12 + 0.88 * e.data.v);
+          if (e.data.done) { w.terminate(); resolve(e.data.done); }
+        };
+        w.onerror = e => { w.terminate(); reject(new Error(e.message || '分析程式無法執行')); };
+        w.postMessage({ ref: cat, usr, segs }, [cat.buffer, usr.buffer]);
+      });
+      if (res.error) throw new Error(res.error);
+      R = { units, res };
+      prog('完成', 1);
+      render();
+    } catch (err) {
+      $('#prog').hidden = true;
+      toast(err.message || '分析失敗');
+      $('#result').hidden = false;
+      $('#resScope').textContent = '';
+      $('#resWarn').innerHTML = `<div class="warnbox">${esc(err.message || '分析失敗')}</div>`;
+      ['#scores', '#tips', '#rows'].forEach(s => { $(s).innerHTML = ''; }); $('#detail').hidden = true;
+    } finally { busy = false; $('#btnGo').disabled = false; }
+  };
+
+  // ---------- 結果 ----------
+  const pillCls = v => v == null ? 'na' : v >= 75 ? 'good' : v >= 55 ? 'mid' : 'bad';
+  const ring = (v, lbl, main) => `<div class="score${main ? ' main' : ''}"><div class="ring${v != null && v < 60 ? ' warn' : ''}" style="--v:${v == null ? 0 : v}"><span>${v == null ? '—' : v}</span></div><div class="lbl">${lbl}</div></div>`;
+  const pct = r => Math.round(Math.abs(r - 1) * 100);
+  function render() {
+    const { units, res } = R;
+    const S = res.segs;
+    $('#result').hidden = false;
+    const ok = S.map((c, i) => ({ c, u: units[i] })).filter(x => !x.c.error);
+    const wavg = key => { let s = 0, w = 0; ok.forEach(({ c }) => { if (c[key] != null) { s += c[key] * c.durRef; w += c.durRef; } }); return w ? Math.round(s / w) : null; };
+    const durR = ok.reduce((s, x) => s + x.c.durRef, 0), durU = ok.reduce((s, x) => s + x.c.durUser, 0);
+    $('#resScope').textContent = `${units.length > 1 ? units.length + ' 個單位' : U[units[0]].label} · 範本 ${durR.toFixed(1)} 秒 · 你的錄音 ${durU.toFixed(1)} 秒（只計有聲音的部分）`;
+    let warn = '';
+    if (res.ratio != null && res.ratio > 0.85) warn += '<div class="warnbox">⚠ 整段錄音和範本很不像，可能念的範圍和上面選的不同，或錄音太小聲、雜音太多。下面的結果可能不準。</div>';
+    const bad = S.map((c, i) => c.error ? U[units[i]].label : null).filter(Boolean);
+    if (bad.length) warn += `<div class="warnbox">有 ${bad.length} 句沒有對到錄音：${esc(bad.join('、'))}</div>`;
+    $('#resWarn').innerHTML = warn;
+    $('#scores').innerHTML = ring(wavg('overall'), '總分', true) + ring(wavg('sim'), '發音相似') + ring(wavg('tone'), '聲調') + ring(wavg('speedScore'), '語速') + ring(wavg('pauseScore'), '停頓');
+    // 建議
+    const tips = [];
+    if (durR > 0) {
+      const r = durU / durR;
+      tips.push(Math.abs(r - 1) < 0.08 ? '<li>整體語速和範本很接近。</li>' : `<li class="${Math.abs(r - 1) > 0.2 ? 'warn' : ''}">整體語速比範本${r > 1 ? '慢' : '快'} ${pct(r)}%。</li>`);
+    }
+    const toneLow = ok.filter(x => x.c.tone != null && x.c.tone < 65).sort((a, b) => a.c.tone - b.c.tone).slice(0, 3);
+    if (toneLow.length) tips.push(`<li class="warn">聲調起伏和範本差比較多的句子：${toneLow.map(x => `<b>${esc(U[x.u].label)}</b>`).join('、')}。點下面該句看聲調曲線。</li>`);
+    const miss = ok.filter(x => x.c.missingPauses && x.c.missingPauses.length);
+    if (miss.length) tips.push(`<li class="warn">範本有停頓、你沒停的句子：${miss.slice(0, 5).map(x => esc(U[x.u].label)).join('、')}${miss.length > 5 ? ' 等' : ''}。</li>`);
+    const extra = ok.filter(x => x.c.extraPauses > 0);
+    if (extra.length) tips.push(`<li>多停頓的句子：${extra.slice(0, 5).map(x => esc(U[x.u].label)).join('、')}${extra.length > 5 ? ' 等' : ''}（可能是換氣或卡住）。</li>`);
+    const best = ok.slice().sort((a, b) => b.c.overall - a.c.overall)[0];
+    if (best && ok.length > 1) tips.push(`<li>念得最像範本的是 <b>${esc(U[best.u].label)}</b>（${best.c.overall} 分）。</li>`);
+    $('#tips').innerHTML = tips.join('');
+    // 逐句
+    $('#rows').innerHTML = S.map((c, i) => {
+      const u = units[i];
+      return `<tr data-i="${i}"><td>${esc(U[u].short)}</td><td>${esc(U[u].text)}</td>
+        <td><span class="pill ${pillCls(c.error ? null : c.overall)}">${c.error ? '—' : c.overall}</span></td>
+        <td class="ear"><button data-p="ref" data-i="${i}">範本</button><button data-p="usr" data-i="${i}"${c.error ? ' disabled' : ''}>我的</button><button data-p="both" data-i="${i}"${c.error ? ' disabled' : ''}>連播</button></td></tr>`;
+    }).join('');
+    const first = S.findIndex(c => !c.error);
+    if (first >= 0) showDetail(first); else $('#detail').hidden = true;
+    $('#result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function usrRange(c) { return [Math.max(0, c.userStart - 0.15), c.userEnd + 0.25]; }
+  $('#rows').addEventListener('click', e => {
+    const b = e.target.closest('[data-p]');
+    if (b) {
+      const i = +b.dataset.i, c = R.res.segs[i], u = R.units[i], [a, z] = rangeOf(u);
+      if (b.dataset.p === 'ref') playSeq([[refAudio, a, z]], b);
+      else if (b.dataset.p === 'usr') playSeq([[usrAudio, ...usrRange(c)]], b);
+      else playSeq([[refAudio, a, z], [usrAudio, ...usrRange(c)]], b);
+      return;
+    }
+    const tr = e.target.closest('tr[data-i]');
+    if (tr) showDetail(+tr.dataset.i);
+  });
+
+  // ---------- 單句詳細：聲調曲線與逐字 ----------
+  function showDetail(i) {
+    document.querySelectorAll('#rows tr').forEach(tr => tr.classList.toggle('sel', +tr.dataset.i === i));
+    const c = R.res.segs[i], u = R.units[i], d = $('#detail');
+    d.hidden = false;
+    if (c.error) { d.innerHTML = `<h3>${esc(U[u].label)}</h3><div class="warnbox">${esc(c.error)}</div>`; return; }
+    const rp = c.refPitch, up = c.userPitchWarped, n = rp.length;
+    const W = 600, H = 160, Y = v => H / 2 - Math.max(-9, Math.min(9, v)) * (H / 2 - 8) / 9, X = k => k * W / Math.max(1, n - 1);
+    const path = arr => { let s = '', pen = false; arr.forEach((v, k) => { if (isNaN(v)) { pen = false; return; } s += (pen ? 'L' : 'M') + X(k).toFixed(1) + ' ' + Y(v).toFixed(1); pen = true; }); return s; };
+    // 逐字：範本逐字時間 → 曲線上的框
+    const [ra] = rangeOf(u), sy = sylOf(u) || [];
+    const fr = t => Math.round((t - ra) / HOP) - c.refStart;
+    const syl = sy.map(([a, b], k) => {
+      const fa = Math.max(0, fr(a)), fb = Math.min(n - 1, fr(b));
+      let s = 0, sa = 0, m = 0;
+      for (let f = fa; f <= fb; f++) if (!isNaN(rp[f]) && !isNaN(up[f])) { s += up[f] - rp[f]; sa += Math.abs(up[f] - rp[f]); m++; }
+      return { c: U[u].chars[k] || '', fa, fb, diff: m >= 4 ? sa / m : null, sign: m >= 4 ? s / m : 0 };
+    });
+    const flagged = syl.filter(x => x.diff != null && x.diff > 2.5).sort((a, b) => b.diff - a.diff);
+    const flagSet = new Set(flagged.slice(0, 6));
+    const tips = [];
+    if (c.speed) tips.push(Math.abs(c.speed - 1) < 0.08 ? ['這句語速和範本很接近。'] : [`這句比範本${c.speed > 1 ? '慢' : '快'} ${pct(c.speed)}%。`, Math.abs(c.speed - 1) > 0.15]);
+    if (c.missingPauses && c.missingPauses.length) tips.push([`範本這句中間有 ${c.missingPauses.length} 個停頓你沒有停。`, true]);
+    if (c.extraPauses) tips.push([`你多停了 ${c.extraPauses} 次。`]);
+    flagged.slice(0, 4).forEach(x => tips.push([`「${esc(x.c)}」比範本${x.sign > 0 ? '高' : '低'}約 ${Math.max(1, Math.round(Math.abs(x.sign)))} 個半音（參考）。`, true]));
+    if (!flagged.length && c.tone != null) tips.push(['每個字的聲調高低和範本都差不多。']);
+    d.innerHTML = `<h3>${esc(U[u].label)}　<span class="pill ${pillCls(c.overall)}">${c.overall}</span></h3>
+      <div class="dtext">${esc(U[u].text)}</div>
+      <div class="ana-scope">發音相似 ${c.sim} · 聲調 ${c.tone == null ? '—' : c.tone} · 語速 ${c.speedScore} · 停頓 ${c.pauseScore}</div>
+      <div class="chart-card" style="margin-top:8px">
+        <div class="legend2"><span><i style="background:var(--indigo)"></i>範本</span><span><i style="background:var(--red)"></i>你的錄音（已對齊到範本時間）</span><span>紅底＝聲調差較多的字</span></div>
+        <svg class="pitch" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="聲調曲線">
+          ${[...flagSet].map(x => `<rect class="badsyl" x="${X(x.fa)}" y="0" width="${Math.max(2, X(x.fb) - X(x.fa))}" height="${H}"/>`).join('')}
+          <g class="grid"><path d="M0 ${Y(4)}H${W}M0 ${Y(0)}H${W}M0 ${Y(-4)}H${W}"/></g>
+          ${syl.map(x => `<path class="sylline" d="M${X(x.fa).toFixed(1)} 0V${H}"/>`).join('')}
+          <path class="ref" d="${path(rp)}"/><path class="usr" d="${path(up)}"/>
+        </svg>
+        <div class="syls">${syl.length ? syl.map(x => `<span class="${flagSet.has(x) ? 'bad' : ''}" style="flex-grow:${Math.max(1, x.fb - x.fa)}">${esc(x.c)}</span>`).join('') : ''}</div>
+      </div>
+      <ul class="tips">${tips.map(([t, w]) => `<li${w ? ' class="warn"' : ''}>${t}</li>`).join('')}</ul>
+      <p class="muted">聲調曲線以各自的平常音高為基準（男女聲高低不同也能比），只看高低起伏的形狀；標成紅色的字請再對照範本聽聽看。</p>`;
+  }
+})();
+</script>
+</body>
+</html>

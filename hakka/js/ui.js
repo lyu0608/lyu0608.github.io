@@ -219,7 +219,10 @@
     if (b.dataset.act === 'play') { playSelected(); return; }
     if (b.dataset.act === 'rec') { window.HakkaPractice.start(); return; }
     if (b.dataset.act === 'mine') { window.HakkaPractice.playMine(); return; }
-    if (b.dataset.act === 'ana') { if (needSelection('分析')) return; const a = $('#analysis'); a.hidden = false; a.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (b.dataset.act === 'ana') {   // 到「錄音分析」頁：帶入目前勾選的範圍（沒勾選就分析全文）
+      P.stop(); const list = [...selected].sort((x, y) => x - y);
+      location.href = 'analyze.html' + (list.length ? '?u=' + list.join(',') : ''); return;
+    }
 
   });
   $('#btnCloseAna').onclick = () => { $('#analysis').hidden = true; };
