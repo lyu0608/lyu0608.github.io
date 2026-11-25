@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=0.9.0">
+<link rel="stylesheet" href="css/style.css?v=0.9.2">
 <style>
   body { padding-bottom: 40px; }
   .box { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
@@ -78,10 +78,12 @@
 
   <section class="box">
     <h2><span class="n">2</span>選擇錄音</h2>
-    <p>可以上傳手機錄音 App、LINE 語音或電腦錄好的檔案（m4a、mp3、wav、aac、webm 等），也可以直接用這台裝置在練習頁錄的最近一次錄音。</p>
+    <p>從練習頁按「分析」會<b>自動使用練習頁錄好的錄音</b>，不用另外上傳。也可以上傳手機錄音 App、LINE 語音或電腦錄好的檔案（m4a、mp3、wav、aac、webm 等）。</p>
     <div class="pick">
       <label class="file">📁 選擇錄音檔<input type="file" id="file" accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.webm,.ogg,.amr"></label>
     </div>
+    <div class="pick" style="margin-top:6px"><button class="ghost strong" id="btnUseRecs" hidden>🎙 用練習頁的錄音分析這個範圍</button></div>
+    <div id="recNote"></div>
     <div class="mine" id="mine"></div>
     <div class="chosen" id="chosen" hidden><span>已選：</span><b id="chosenName"></b><button class="ghost" id="btnPreview">▶ 試聽</button></div>
   </section>
@@ -110,8 +112,8 @@
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="data/03.js?v=0.9.0"></script>
-<script src="js/timing.js?v=0.9.0"></script>
+<script src="data/03.js?v=0.9.2"></script>
+<script src="js/timing.js?v=0.9.2"></script>
 <script>
 (function () {
   'use strict';
@@ -172,7 +174,7 @@
     if (usrURL) URL.revokeObjectURL(usrURL);
     usrURL = URL.createObjectURL(blob);
     usrAudio.src = usrURL;
-    $('#chosen').hidden = false; $('#chosenName').textContent = name;
+    $('#chosen').hidden = false; $('#chosenName').textContent = name; $('#btnPreview').hidden = false;
     $('#btnGo').disabled = false;
   }
   $('#file').onchange = e => {
@@ -199,10 +201,46 @@
       };
     });
   }
+  let recs = [];
+  /** 依範圍找練習頁錄音：每句都有單句錄音就逐句分析；否則用涵蓋範圍的連續朗讀；都沒有的列為缺少 */
+  function recPlan(units) {
+    const per = new Map(recs.filter(r => r.k !== 'whole').map(r => [r.units[0], r]));
+    const whole = recs.find(r => r.k === 'whole');
+    const one = u => ({ blob: per.get(u).v.blob, units: [u] });
+    if (units.every(u => per.has(u))) return { jobs: units.map(one), missing: [] };
+    if (whole && units.every(u => whole.units.includes(u)))
+      return { jobs: [{ blob: whole.v.blob, units: whole.units.slice().sort((x, y) => x - y), keep: units }], missing: [] };
+    return { jobs: units.filter(u => per.has(u)).map(one), missing: units.filter(u => !per.has(u)) };
+  }
+  function useRecs(auto) {
+    const units = scopeUnits().slice();
+    const plan = recPlan(units);
+    if (!plan.jobs.length) { $('#recNote').innerHTML = '<span class="warnbox" style="display:block">所選範圍在這台裝置還沒有練習頁的錄音。請先到練習頁錄音，或上傳錄音檔。</span>'; return false; }
+    pick = { jobs: plan.jobs, missing: plan.missing };
+    document.querySelectorAll('#mine button').forEach(x => x.classList.remove('on'));
+    $('#file').value = '';
+    const n = units.length - plan.missing.length;
+    $('#chosen').hidden = false;
+    $('#chosenName').textContent = `練習頁的錄音（${n} 句有錄音${plan.missing.length ? `，${plan.missing.length} 句沒有` : ''}）`;
+    $('#btnPreview').hidden = true;
+    $('#recNote').innerHTML = '';
+    $('#btnGo').disabled = false;
+    if (auto) runJobs(plan.jobs, plan.missing);
+    return true;
+  }
   idbAll().then(list => {
-    const recs = list.filter(([, v]) => v && v.blob).map(([k, v]) => ({ k, v, units: k === 'whole' ? (v.units || []) : [v.u] }))
+    recs = list.filter(([, v]) => v && v.blob).map(([k, v]) => ({ k, v, units: k === 'whole' ? (v.units || []) : [v.u] }))
       .sort((a, b) => (a.k === 'whole' ? -1 : b.k === 'whole' ? 1 : a.units[0] - b.units[0]));
-    if (!recs.length) { $('#mine').innerHTML = '<span class="muted">這台裝置目前沒有練習頁的錄音。</span>'; return; }
+    const auto = new URLSearchParams(location.search).get('rec') === '1';
+    if (!recs.length) { $('#mine').innerHTML = '<span class="muted">這台裝置目前沒有練習頁的錄音。</span>'; if (auto) $('#recNote').innerHTML = '<span class="warnbox" style="display:block">這台裝置還沒有練習頁的錄音。請先到練習頁錄音，或上傳錄音檔。</span>'; return; }
+    $('#btnUseRecs').hidden = false;
+    if (auto) {
+      if (!q) {   // 練習頁沒勾選：用有錄音的句子
+        const whole = recs.find(r => r.k === 'whole');
+        setScopeByUnits(whole ? whole.units.slice().sort((x, y) => x - y) : recs.map(r => r.units[0]).sort((x, y) => x - y));
+      }
+      useRecs(true);
+    }
     $('#mine').innerHTML = '<span class="muted" style="width:100%">這台裝置最近的錄音：</span>' + recs.map((r, i) =>
       `<button data-rec="${i}">🎙 ${r.k === 'whole' ? `連續朗讀（${r.units.length} 句）` : U[r.units[0]].label}　${Math.round(r.v.dur || 0)} 秒</button>`).join('');
     $('#mine').onclick = e => {
@@ -236,6 +274,7 @@
     };
     next(0);
   }
+  $('#btnUseRecs').onclick = () => useRecs(false);
   $('#btnPreview').onclick = e => playSeq([[usrAudio, 0, 1e9]], e.currentTarget);
 
   // ---------- 解碼成 16kHz 單聲道 ----------
@@ -272,41 +311,63 @@
   // ---------- 分析 ----------
   const prog = (txt, v) => { $('#prog').hidden = false; $('#progTxt').textContent = txt; $('#progBar').style.width = Math.round(v * 100) + '%'; };
   let busy = false, R = null;
-  $('#btnGo').onclick = async () => {
-    if (busy || !pick) return;
+  // 一段錄音 → 背景執行緒分析
+  function runWorker(cat, usr, segs, onp) {
+    return new Promise((resolve, reject) => {
+      const w = new Worker('js/analyze-worker.js?v=0.9.2');
+      w.onmessage = e => {
+        if (e.data.progress) onp(e.data.progress, e.data.v);
+        if (e.data.done) { w.terminate(); resolve(e.data.done); }
+      };
+      w.onerror = e => { w.terminate(); reject(new Error(e.message || '分析程式無法執行')); };
+      w.postMessage({ ref: cat, usr, segs }, [cat.buffer, usr.buffer]);
+    });
+  }
+  /**
+   * jobs：[{ blob, units:[單位...], keep?:[只顯示這些單位] }]；每個 job 是一段錄音（整段朗讀或單句）
+   * missing：沒有錄音的單位（列在結果中）
+   */
+  async function runJobs(jobs, missing) {
+    if (busy) return;
     busy = true; $('#btnGo').disabled = true; stop();
-    const units = scopeUnits().slice();
+    const all = []; let ratio = null;
     try {
       prog('讀取範本音檔…', 0.02);
       const ref = await getRef();
-      prog('讀取你的錄音…', 0.08);
-      let usr;
-      try { usr = await decode(await pick.blob.arrayBuffer()); }
-      catch (_) { throw new Error('這個檔案的格式瀏覽器讀不了。請改用 m4a、mp3 或 wav（iPhone「語音備忘錄」的 m4a 可以直接用）。'); }
-      if (usr.length < SR) throw new Error('錄音太短了。');
-      // 範本：把範圍內每句接起來，句間補 0.4 秒空白
-      const segs = [], parts = [];
-      let t = 0;
-      units.forEach(u => {
-        const [a, b] = rangeOf(u);
-        const s = ref.subarray(Math.round(a * SR), Math.round(b * SR));
-        parts.push(s, new Float32Array(Math.round(GAP * SR)));
-        segs.push([t, t + s.length / SR]); t += s.length / SR + GAP;
-      });
-      const cat = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
-      let o = 0; parts.forEach(p => { cat.set(p, o); o += p.length; });
-      prog('分析中…（長錄音可能要 10～30 秒）', 0.12);
-      const res = await new Promise((resolve, reject) => {
-        const w = new Worker('js/analyze-worker.js?v=0.9.0');
-        w.onmessage = e => {
-          if (e.data.progress) prog(e.data.progress + '…', 0.12 + 0.88 * e.data.v);
-          if (e.data.done) { w.terminate(); resolve(e.data.done); }
-        };
-        w.onerror = e => { w.terminate(); reject(new Error(e.message || '分析程式無法執行')); };
-        w.postMessage({ ref: cat, usr, segs }, [cat.buffer, usr.buffer]);
-      });
-      if (res.error) throw new Error(res.error);
-      R = { units, res };
+      for (let j = 0; j < jobs.length; j++) {
+        const job = jobs[j], base = 0.05 + 0.95 * j / jobs.length, span = 0.95 / jobs.length;
+        const tag = jobs.length > 1 ? `（${j + 1}/${jobs.length}）` : '';
+        prog('讀取錄音…' + tag, base);
+        if (!job.url) job.url = URL.createObjectURL(job.blob);
+        let usr = null, err = null;
+        try { usr = await decode(await job.blob.arrayBuffer()); }
+        catch (_) { err = '這個錄音的格式瀏覽器讀不了。請改用 m4a、mp3 或 wav（iPhone「語音備忘錄」的 m4a 可以直接用）。'; }
+        if (usr && usr.length < SR * 0.5) err = '錄音太短了。';
+        if (!err) {
+          // 範本：把這段錄音涵蓋的每句接起來，句間補 0.4 秒空白
+          const segs = [], parts = [];
+          let t = 0;
+          job.units.forEach(u => {
+            const [a, b] = rangeOf(u);
+            const x = ref.subarray(Math.round(a * SR), Math.round(b * SR));
+            parts.push(x, new Float32Array(Math.round(GAP * SR)));
+            segs.push([t, t + x.length / SR]); t += x.length / SR + GAP;
+          });
+          const cat = new Float32Array(parts.reduce((n, q) => n + q.length, 0));
+          let o = 0; parts.forEach(q => { cat.set(q, o); o += q.length; });
+          const res = await runWorker(cat, usr, segs, (st, v) => prog(st + '…' + tag, base + span * (0.1 + 0.9 * v)));
+          if (res.error) err = res.error;
+          else {
+            if (res.ratio != null) ratio = Math.max(ratio || 0, res.ratio);
+            res.segs.forEach((c, i) => { c.unit = job.units[i]; c.url = job.url; if (!job.keep || job.keep.includes(c.unit)) all.push(c); });
+          }
+        }
+        if (err) (job.keep || job.units).forEach(u => all.push({ unit: u, error: err }));
+      }
+      (missing || []).forEach(u => all.push({ unit: u, error: '這句還沒有錄音（請到練習頁錄音）' }));
+      all.sort((x, y) => x.unit - y.unit);
+      if (!all.some(c => !c.error)) throw new Error(all[0] ? all[0].error : '沒有可以分析的錄音');
+      R = { units: all.map(c => c.unit), res: { segs: all, ratio } };
       prog('完成', 1);
       render();
     } catch (err) {
@@ -315,8 +376,13 @@
       $('#result').hidden = false;
       $('#resScope').textContent = '';
       $('#resWarn').innerHTML = `<div class="warnbox">${esc(err.message || '分析失敗')}</div>`;
-      ['#scores', '#tips', '#rows'].forEach(s => { $(s).innerHTML = ''; }); $('#detail').hidden = true;
-    } finally { busy = false; $('#btnGo').disabled = false; }
+      ['#scores', '#tips', '#rows'].forEach(q => { $(q).innerHTML = ''; }); $('#detail').hidden = true;
+    } finally { busy = false; $('#btnGo').disabled = !pick; }
+  }
+  $('#btnGo').onclick = () => {
+    if (!pick) return;
+    if (pick.jobs) runJobs(pick.jobs, pick.missing);
+    else runJobs([{ blob: pick.blob, url: usrURL, units: scopeUnits().slice() }], []);
   };
 
   // ---------- 結果 ----------
@@ -333,7 +399,9 @@
     $('#resScope').textContent = `${units.length > 1 ? units.length + ' 個單位' : U[units[0]].label} · 範本 ${durR.toFixed(1)} 秒 · 你的錄音 ${durU.toFixed(1)} 秒（只計有聲音的部分）`;
     let warn = '';
     if (res.ratio != null && res.ratio > 0.85) warn += '<div class="warnbox">⚠ 整段錄音和範本很不像，可能念的範圍和上面選的不同，或錄音太小聲、雜音太多。下面的結果可能不準。</div>';
-    const bad = S.map((c, i) => c.error ? U[units[i]].label : null).filter(Boolean);
+    const none = S.map((c, i) => c.error && /還沒有錄音/.test(c.error) ? U[units[i]].label : null).filter(Boolean);
+    const bad = S.map((c, i) => c.error && !/還沒有錄音/.test(c.error) ? U[units[i]].label : null).filter(Boolean);
+    if (none.length) warn += `<div class="warnbox">有 ${none.length} 句還沒有錄音，沒有列入計分：${esc(none.join('、'))}</div>`;
     if (bad.length) warn += `<div class="warnbox">有 ${bad.length} 句沒有對到錄音：${esc(bad.join('、'))}</div>`;
     $('#resWarn').innerHTML = warn;
     $('#scores').innerHTML = ring(wavg('overall'), '總分', true) + ring(wavg('sim'), '發音相似') + ring(wavg('tone'), '聲調') + ring(wavg('speedScore'), '語速') + ring(wavg('pauseScore'), '停頓');
@@ -368,6 +436,7 @@
     const b = e.target.closest('[data-p]');
     if (b) {
       const i = +b.dataset.i, c = R.res.segs[i], u = R.units[i], [a, z] = rangeOf(u);
+      if (b.dataset.p !== 'ref' && c.url && usrAudio.src !== c.url) usrAudio.src = c.url;
       if (b.dataset.p === 'ref') playSeq([[refAudio, a, z]], b);
       else if (b.dataset.p === 'usr') playSeq([[usrAudio, ...usrRange(c)]], b);
       else playSeq([[refAudio, a, z], [usrAudio, ...usrRange(c)]], b);

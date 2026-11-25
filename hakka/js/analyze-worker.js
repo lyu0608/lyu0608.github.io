@@ -1,6 +1,6 @@
 /* 分析用背景執行緒：計算特徵、對齊、逐句比較（避免畫面卡住） */
 /* global HakkaDSP */
-importScripts('dsp.js?v=0.9.0');
+importScripts('dsp.js?v=0.9.2');
 self.onmessage = e => {
   const { ref, usr, segs } = e.data;
   const P = (stage, v) => self.postMessage({ progress: stage, v });

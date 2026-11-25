@@ -221,7 +221,7 @@
     if (b.dataset.act === 'mine') { window.HakkaPractice.playMine(); return; }
     if (b.dataset.act === 'ana') {   // 到「錄音分析」頁：帶入目前勾選的範圍（沒勾選就分析全文）
       P.stop(); const list = [...selected].sort((x, y) => x - y);
-      location.href = 'analyze.html' + (list.length ? '?u=' + list.join(',') : ''); return;
+      location.href = 'analyze.html?rec=1' + (list.length ? '&u=' + list.join(',') : ''); return;
     }
 
   });
