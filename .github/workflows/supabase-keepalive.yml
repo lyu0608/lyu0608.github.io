@@ -1,0 +1,51 @@
+# 定時叫醒 Supabase：免費專案約 7 天沒有使用就會被暫停，
+# 這個排程每 3 天查詢一次資料庫，讓專案保持啟用。
+# 網址和 publishable key 本來就公開在網頁裡，不是密碼。
+# 如果某次執行失敗（紅色 ✗），GitHub 會寄信通知，通常代表專案已被暫停，
+# 請到 supabase.com/dashboard 按 Restore project。
+
+name: Supabase keepalive
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # 每 3 天，UTC 03:17（台灣 11:17）
+  workflow_dispatch:          # 也可以在 Actions 頁面手動執行
+
+permissions:
+  actions: write              # 讓下面最後一步可以保持這個排程啟用
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 2000words（2000 單字）
+            url: https://tjttgtvgfdaivpvbbgyz.supabase.co
+            key: sb_publishable_jl7hjkYCjposoVJK0lLt_w_huXPOqH0
+            table: progress
+          - name: vocab-quiz-30days（30 天單字測驗）
+            url: https://qdheftossctylaycszfd.supabase.co
+            key: sb_publishable_Ylg58I3mARi-3ce9hWaZkw_AcWz_deg
+            table: user_progress
+    steps:
+      - name: Ping ${{ matrix.name }}
+        run: |
+          code=$(curl -sS -o body.txt -w "%{http_code}" --retry 3 --retry-delay 10 \
+            "${{ matrix.url }}/rest/v1/${{ matrix.table }}?select=*&limit=1" \
+            -H "apikey: ${{ matrix.key }}" \
+            -H "Authorization: Bearer ${{ matrix.key }}")
+          echo "HTTP $code"; head -c 300 body.txt; echo
+          if [ "$code" -ge 400 ]; then
+            echo "::error::Supabase 回應 $code，專案可能已被暫停，請到 supabase.com/dashboard 按 Restore project"
+            exit 1
+          fi
+
+  keep-schedule-enabled:
+    # GitHub 會在倉庫 60 天沒有新 commit 時自動停用排程，這一步把它重新啟用
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/supabase-keepalive.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
